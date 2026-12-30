@@ -54,8 +54,9 @@ Only a trusted Supabase project administrator should grant the `admin` role. Do 
 1. Push this project to a private GitHub repository.
 2. In Vercel, choose **Add New → Project**, import the repository, and keep the Next.js preset.
 3. Add `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` under Vercel Project Settings → Environment Variables for Production and Preview.
-4. Deploy. Set Supabase Auth Site URL and redirect allow-list to the final domain.
-5. Add the custom domain in Vercel and configure the DNS records Vercel provides.
+4. Add `SUPABASE_SERVICE_ROLE_KEY` as a server-only Vercel Environment Variable. Use the Supabase secret/service-role key for this value; never add a `NEXT_PUBLIC_` prefix and never put it in browser code. The admin user-management API verifies the signed-in user and their `profiles.role = admin` before using this key.
+5. Deploy. Set Supabase Auth Site URL and redirect allow-list to the final domain.
+6. Add the custom domain in Vercel and configure the DNS records Vercel provides.
 
 ## Features
 
@@ -63,7 +64,8 @@ Only a trusted Supabase project administrator should grant the `admin` role. Do 
 - Language selector: English and Arabic; Arabic screens use RTL layout.
 - Employee ticket creation with subject, category, description and priority.
 - Employee-only ticket history and IT responses.
-- IT manager console: all tickets, status/priority updates and admin notes.
+- IT manager console: all tickets, status/priority updates, admin notes, ticket deletion, user list/search, user deletion and password-reset email requests.
+- User deletion also permanently deletes that user's tickets; the current admin account and the last remaining administrator are protected.
 - Supabase Row Level Security: employees see only their own tickets; admin role sees all tickets and can update them.
 - Ticket numbering and timestamps.
 
@@ -80,3 +82,20 @@ Only a trusted Supabase project administrator should grant the `admin` role. Do 
 ## Known scope
 
 This is a working application foundation, not a certified enterprise ITSM product. Sign-in is email/password (username is captured as the unique profile/display name). The admin notes are visible to the ticket owner as IT responses, not private internal notes. No attachment upload or email notification is included in this baseline.
+
+## Admin user and deletion setup
+
+To enable ticket deletion, run the following in Supabase SQL Editor (safe to re-run):
+
+```sql
+drop policy if exists "admin deletes tickets" on public.tickets;
+create policy "admin deletes tickets" on public.tickets
+  for delete to authenticated using (public.is_helpdesk_admin());
+grant delete on public.tickets to authenticated;
+```
+
+In Vercel → Project → Settings → Environment Variables, add `SUPABASE_SERVICE_ROLE_KEY` with the secret/service-role key from the same Supabase project. Select Production (and Preview if you need it), save, then redeploy. This key is server-only and must never be prefixed with `NEXT_PUBLIC_`, committed to GitHub, or pasted into chat.
+
+The admin console can send a Supabase password-reset email to an employee. The employee chooses their own new password through the reset link; administrators never see existing passwords. Add the production URL `https://helpdesk.profclinic.sa/reset-password` to Supabase → Authentication → URL Configuration → Redirect URLs (also add the matching Vercel preview URL if testing there).
+
+Deleting a ticket is permanent. Deleting a user permanently deletes that user's tickets first, then their account. The API blocks deleting the signed-in administrator and the last remaining administrator.

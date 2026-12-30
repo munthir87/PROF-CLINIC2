@@ -72,3 +72,8 @@ begin
 end; $$;
 drop trigger if exists tickets_guard_employee_insert on public.tickets;
 create trigger tickets_guard_employee_insert before insert on public.tickets for each row execute procedure public.guard_employee_ticket_insert();
+
+-- Allow authenticated administrators to permanently delete tickets from the admin console.
+drop policy if exists "admin deletes tickets" on public.tickets;
+create policy "admin deletes tickets" on public.tickets for delete to authenticated using (public.is_helpdesk_admin());
+grant delete on public.tickets to authenticated;
