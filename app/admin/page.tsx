@@ -22,6 +22,7 @@ export default function Admin(){
  const [newPassword,setNewPassword]=useState('');
  const [confirmPassword,setConfirmPassword]=useState('');
  const [resetting,setResetting]=useState(false);
+ const [resetError,setResetError]=useState('');
  const tr=(k:Parameters<typeof t>[1])=>t(lang,k);
 
  async function load(){
@@ -75,42 +76,47 @@ export default function Admin(){
   try{await adminRequest('DELETE',{userId:u.id});setNotice(`User ${u.email} and their tickets were deleted.`);await loadUsers();await load();}
   catch(error){setNotice(error instanceof Error?error.message:'Could not delete user.');}
  }
-  async function resetEmployeePassword(){
+
+async function resetEmployeePassword(){
   if(!selectedUser)return;
 
+  setResetError('');
+
   if(newPassword.length<8){
-   setNotice('Password must be at least 8 characters.');
-   return;
+    setResetError('Password must be at least 8 characters.');
+    return;
   }
 
   if(newPassword!==confirmPassword){
-   setNotice('Passwords do not match.');
-   return;
+    setResetError('Passwords do not match.');
+    return;
   }
 
   if(!window.confirm(`Reset the password for ${selectedUser.email}?`)){
-   return;
+    return;
   }
 
   try{
-   setResetting(true);
+    setResetting(true);
 
-   await adminRequest('PATCH',{
-    userId:selectedUser.id,
-    newPassword
-   });
+    await adminRequest('PATCH',{
+      userId:selectedUser.id,
+      newPassword
+    });
 
-   setNotice(`Password successfully reset for ${selectedUser.email}.`);
-   setSelectedUser(null);
-   setNewPassword('');
-   setConfirmPassword('');
+    setNotice(`Password successfully reset for ${selectedUser.email}.`);
+    setSelectedUser(null);
+    setNewPassword('');
+    setConfirmPassword('');
+    setResetError('');
 
   }catch(error){
-   setNotice(error instanceof Error?error.message:'Could not reset password.');
+    setResetError(error instanceof Error ? error.message : 'Could not reset password.');
   }finally{
-   setResetting(false);
+    setResetting(false);
   }
- }
+}
+
  async function update(id:string,form:HTMLFormElement){
   const fd=new FormData(form);
   const {error}=await supabase().from('tickets').update({status:String(fd.get('status')),priority:String(fd.get('priority')),admin_note:String(fd.get('admin_note')||'')}).eq('id',id);
@@ -165,6 +171,7 @@ export default function Admin(){
    {selectedUser&&<div className="modal-overlay">
    <section className="panel password-modal">
     <h2>Reset employee password</h2>
+    {resetError&&<p role="alert" style={{color:'red'}}>{resetError}</p>}
 
     <p className="small">
      Employee: <strong>{selectedUser.username}</strong><br/>
