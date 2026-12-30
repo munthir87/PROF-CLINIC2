@@ -142,7 +142,13 @@ async function resetEmployeePassword(){
    <div className="admin-table-wrap"><table className="admin-table">
     <thead><tr><th>Ticket</th><th>Employee</th><th>Issue</th><th>Priority</th><th>Status / Update</th><th>Created</th><th>Actions</th></tr></thead>
     <tbody>{filtered.map(r=><tr key={r.id}>
-     <td><strong>#{r.ticket_number}</strong><div className="small">{r.category}</div></td>
+     <td>
+  <Link href={`/admin/tickets/${r.id}`}>
+    <strong>#{r.ticket_number}</strong>
+    <div className="small">{r.category}</div>
+    <span className="small">View / Manage →</span>
+  </Link>
+</td>
      <td>{r.profiles?.username||'Employee'}<div className="small">{r.profiles?.email||'—'}</div></td>
      <td><strong>{r.subject}</strong><div className="small issue-description">{r.description}</div></td>
      <td><span className="pill">{r.priority}</span></td>
