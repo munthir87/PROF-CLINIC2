@@ -39,7 +39,7 @@ export default function AuthForm({mode}:{mode:'login'|'register'}) {
   if(!cleanEmail){setNotice(lang==='ar'?'أدخل بريدك الإلكتروني أولاً.':'Enter your email address first, then select Forgot password.');return;}
   setBusy(true);setNotice('');
   try{
-   const {error}=await supabase().auth.resetPasswordForEmail(cleanEmail,{redirectTo:`${window.location.origin}/reset-password`});
+   const {error}=await supabase().auth.resetPasswordForEmail(cleanEmail,{redirectTo:`${process.env.NEXT_PUBLIC_SITE_URL || window.location.origin}/reset-password`});
    if(error)throw error;
    setNotice(lang==='ar'?'إذا كان الحساب موجوداً، فستصلك رسالة تحتوي على رابط إعادة تعيين كلمة المرور.':'If an account exists for this email, a password reset link will be sent.');
   }catch(error:unknown){setNotice(error instanceof Error?error.message:'Could not request a password reset. Please try again.');}
