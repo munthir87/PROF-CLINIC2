@@ -246,3 +246,73 @@ export async function DELETE(request: NextRequest) {
     );
   }
 }
+export async function PATCH(request: NextRequest) {
+  try {
+    const auth = await requireAdmin(request);
+
+    if ('error' in auth) return auth.error;
+
+    const body = await request.json().catch(() => ({}));
+
+    const userId =
+      typeof body.userId === 'string' ? body.userId : '';
+
+    const newPassword =
+      typeof body.newPassword === 'string' ? body.newPassword : '';
+
+    if (!userId || !newPassword) {
+      return NextResponse.json(
+        { error: 'User ID and new password are required.' },
+        { status: 400 }
+      );
+    }
+
+    if (newPassword.length < 8) {
+      return NextResponse.json(
+        { error: 'Password must be at least 8 characters.' },
+        { status: 400 }
+      );
+    }
+
+    if (userId === auth.user.id) {
+      return NextResponse.json(
+        { error: 'Use the normal password-change process for your own account.' },
+        { status: 400 }
+      );
+    }
+
+    const { data: target, error: targetError } =
+      await auth.admin.auth.admin.getUserById(userId);
+
+    if (targetError || !target.user) {
+      return NextResponse.json(
+        { error: 'Employee account not found.' },
+        { status: 404 }
+      );
+    }
+
+    const { error: updateError } =
+      await auth.admin.auth.admin.updateUserById(userId, {
+        password: newPassword
+      });
+
+    if (updateError) {
+      return NextResponse.json(
+        { error: updateError.message },
+        { status: 400 }
+      );
+    }
+
+    return NextResponse.json({ success: true });
+
+  } catch (error) {
+    return NextResponse.json(
+      {
+        error: error instanceof Error
+          ? error.message
+          : 'Unexpected server error.'
+      },
+      { status: 500 }
+    );
+  }
+}
