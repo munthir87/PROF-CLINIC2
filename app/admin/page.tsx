@@ -71,10 +71,41 @@ export default function Admin(){
   try{await adminRequest('DELETE',{userId:u.id});setNotice(`User ${u.email} and their tickets were deleted.`);await loadUsers();await load();}
   catch(error){setNotice(error instanceof Error?error.message:'Could not delete user.');}
  }
- async function sendPasswordReset(u:AdminUser){
-  if(!window.confirm(`Send a password reset email to ${u.email}?`))return;
-  const {error}=await supabase().auth.resetPasswordForEmail(u.email,{redirectTo:`${window.location.origin}/reset-password`});
-  setNotice(error?error.message:`Password reset email requested for ${u.email}.`);
+  async function resetEmployeePassword(){
+  if(!selectedUser)return;
+
+  if(newPassword.length<8){
+   setNotice('Password must be at least 8 characters.');
+   return;
+  }
+
+  if(newPassword!==confirmPassword){
+   setNotice('Passwords do not match.');
+   return;
+  }
+
+  if(!window.confirm(`Reset the password for ${selectedUser.email}?`)){
+   return;
+  }
+
+  try{
+   setResetting(true);
+
+   await adminRequest('PATCH',{
+    userId:selectedUser.id,
+    newPassword
+   });
+
+   setNotice(`Password successfully reset for ${selectedUser.email}.`);
+   setSelectedUser(null);
+   setNewPassword('');
+   setConfirmPassword('');
+
+  }catch(error){
+   setNotice(error instanceof Error?error.message:'Could not reset password.');
+  }finally{
+   setResetting(false);
+  }
  }
  async function update(id:string,form:HTMLFormElement){
   const fd=new FormData(form);
@@ -123,10 +154,63 @@ export default function Admin(){
    <p className="small">Send password reset emails or permanently remove employee accounts. Deleting a user also deletes all tickets they created.</p>
    <input aria-label="Search users" placeholder="Search users by name or email…" value={userSearch} onChange={e=>setUserSearch(e.target.value)}/>
    <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Employee</th><th>Role</th><th>Created</th><th>Last sign in</th><th>Actions</th></tr></thead><tbody>
-    {users.filter(u=>`${u.username} ${u.email}`.toLowerCase().includes(userSearch.toLowerCase())).map(u=><tr key={u.id}><td><strong>{u.username}</strong><div className="small">{u.email}</div></td><td>{u.role}</td><td>{new Date(u.created_at).toLocaleDateString()}</td><td>{u.last_sign_in_at?new Date(u.last_sign_in_at).toLocaleString():'Never'}</td><td><div className="inline"><button type="button" onClick={()=>void sendPasswordReset(u)}>Send password reset</button><button type="button" className="danger-button" disabled={u.id===currentUserId} onClick={()=>void deleteUser(u)}>Delete user</button></div></td></tr>)}
+    {users.filter(u=>`${u.username} ${u.email}`.toLowerCase().includes(userSearch.toLowerCase())).map(u=><tr key={u.id}><td><strong>{u.username}</strong><div className="small">{u.email}</div></td><td>{u.role}</td><td>{new Date(u.created_at).toLocaleDateString()}</td><td>{u.last_sign_in_at?new Date(u.last_sign_in_at).toLocaleString():'Never'}</td><td><div className="inline"><button type="button" onClick={()=>{  setSelectedUser(u);  setNewPassword('');  setConfirmPassword('');  setNotice(''); }}>  Reset password </button><button type="button" className="danger-button" disabled={u.id===currentUserId} onClick={()=>void deleteUser(u)}>Delete user</button></div></td></tr>)}
     {!users.length&&<tr><td colSpan={5} className="small">No users found.</td></tr>}
    </tbody></table></div>
   </section>}
+   {selectedUser&&<div className="modal-overlay">
+   <section className="panel password-modal">
+    <h2>Reset employee password</h2>
+
+    <p className="small">
+     Employee: <strong>{selectedUser.username}</strong><br/>
+     Email: {selectedUser.email}
+    </p>
+
+    <form onSubmit={e=>{
+     e.preventDefault();
+     void resetEmployeePassword();
+    }}>
+     <label htmlFor="new-password">New password</label>
+     <input
+      id="new-password"
+      type="password"
+      autoComplete="new-password"
+      minLength={8}
+      required
+      value={newPassword}
+      onChange={e=>setNewPassword(e.target.value)}
+      placeholder="Enter new password"
+     />
+
+     <label htmlFor="confirm-password">Confirm new password</label>
+     <input
+      id="confirm-password"
+      type="password"
+      autoComplete="new-password"
+      minLength={8}
+      required
+      value={confirmPassword}
+      onChange={e=>setConfirmPassword(e.target.value)}
+      placeholder="Confirm new password"
+     />
+
+     <div className="inline">
+      <button type="submit" disabled={resetting}>
+       {resetting?'Resetting...':'Save new password'}
+      </button>
+
+      <button type="button" disabled={resetting} onClick={()=>{
+       setSelectedUser(null);
+       setNewPassword('');
+       setConfirmPassword('');
+      }}>
+       Cancel
+      </button>
+     </div>
+    </form>
+   </section>
+  </div>}
  </main>;
 }
  const [selectedUser,setSelectedUser]=useState<AdminUser|null>(null);
