@@ -217,6 +217,3 @@ export default function Admin(){
   </div>}
  </main>;
 }
-
- const [confirmPassword,setConfirmPassword]=useState('');
- const [resetting,setResetting]=useState(false);
