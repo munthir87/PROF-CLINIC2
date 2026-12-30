@@ -18,6 +18,10 @@ export default function Admin(){
  const [users,setUsers]=useState<AdminUser[]>([]);
  const [currentUserId,setCurrentUserId]=useState('');
  const [userSearch,setUserSearch]=useState('');
+ const [selectedUser,setSelectedUser]=useState<AdminUser|null>(null);
+ const [newPassword,setNewPassword]=useState('');
+ const [confirmPassword,setConfirmPassword]=useState('');
+ const [resetting,setResetting]=useState(false);
  const tr=(k:Parameters<typeof t>[1])=>t(lang,k);
 
  async function load(){
@@ -213,7 +217,6 @@ export default function Admin(){
   </div>}
  </main>;
 }
- const [selectedUser,setSelectedUser]=useState<AdminUser|null>(null);
- const [newPassword,setNewPassword]=useState('');
+
  const [confirmPassword,setConfirmPassword]=useState('');
  const [resetting,setResetting]=useState(false);
