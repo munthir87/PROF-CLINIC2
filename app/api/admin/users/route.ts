@@ -20,9 +20,37 @@ async function requireAdmin(request: NextRequest) {
   const { authClient, admin } = clients();
   const { data: { user }, error } = await authClient.auth.getUser(token);
   if (error || !user) return { error: NextResponse.json({ error: 'Invalid session.' }, { status: 401 }) };
-  const { data: profile, error: profileError } = await admin.from('profiles').select('role').eq('id', user.id).maybeSingle();
-  if (profileError || profile?.role !== 'admin') return { error: NextResponse.json({ error: 'Administrator access required.' }, { status: 403 }) };
-  return { admin, user };
+  const { data: profile, error: profileError } = await admin
+  .from('profiles')
+  .select('id,email,role')
+  .eq('id', user.id)
+  .maybeSingle();
+
+if (profileError) {
+  return {
+    error: NextResponse.json(
+      { error: 'Profile lookup failed: ' + profileError.message },
+      { status: 500 }
+    )
+  };
+}
+
+if (!profile) {
+  return {
+    error: NextResponse.json(
+      { error: 'No profile found for authenticated user: ' + user.id },
+      { status: 403 }
+    )
+  };
+}
+
+if (profile.role !== 'admin') {
+  return {
+    error: NextResponse.json(
+      { error: 'User role is: ' + profile.role },
+      { status: 403 }
+    )
+  };
 }
 
 export async function GET(request: NextRequest) {
