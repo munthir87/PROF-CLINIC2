@@ -34,13 +34,14 @@ export default function Admin(){
   if(error)setNotice(error.message);else{setRows((data||[]) as Row[]);setNotice('');}
  }
  useEffect(()=>{void load()},[]);
- async function adminRequest(method:'GET'|'DELETE',body?:{userId:string}){
+  async function adminRequest(
+  method:'GET'|'DELETE'|'PATCH',
+  body?:{userId:string;newPassword?:string}
+ ){
   const {data:{session},error:sessionError}=await supabase().auth.getSession();
 
-  console.log('Admin API session available:',!!session);
-  console.log('Admin API session error:',sessionError?.message || 'None');
-
   if(!session)throw new Error('Your session has expired. Please sign in again.');
+  if(sessionError)throw sessionError;
 
   const response=await fetch('/api/admin/users',{
     method,
@@ -51,14 +52,11 @@ export default function Admin(){
     body:body?JSON.stringify(body):undefined
   });
 
-  console.log('Admin API HTTP status:',response.status);
-
   const result=await response.json();
-  console.log('Admin API result:',result);
 
   if(!response.ok)throw new Error(result.error||'Administrator request failed.');
   return result;
-}
+ }
  async function loadUsers(fallbackId?:string){
   try{const result=await adminRequest('GET');setUsers(result.users||[]);if(result.currentUserId)setCurrentUserId(result.currentUserId);else if(fallbackId)setCurrentUserId(fallbackId);}
   catch(error){setNotice(error instanceof Error?error.message:'Could not load users.');}
