@@ -131,3 +131,7 @@ export default function Admin(){
   </section>}
  </main>;
 }
+ const [selectedUser,setSelectedUser]=useState<AdminUser|null>(null);
+ const [newPassword,setNewPassword]=useState('');
+ const [confirmPassword,setConfirmPassword]=useState('');
+ const [resetting,setResetting]=useState(false);
