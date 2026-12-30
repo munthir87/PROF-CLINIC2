@@ -1,3 +1,4 @@
+// Fresh deployment test - December 30, 2026
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 
