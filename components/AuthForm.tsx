@@ -10,6 +10,7 @@ export default function AuthForm({mode}:{mode:'login'|'register'}) {
  const [username,setUsername]=useState('');
  const [email,setEmail]=useState('');
  const [password,setPassword]=useState('');
+ const [rememberMe,setRememberMe]=useState(true);
  const [notice,setNotice]=useState('');
  const [busy,setBusy]=useState(false);
  const tr=(key:Parameters<typeof t>[1])=>t(lang,key);
@@ -27,9 +28,15 @@ export default function AuthForm({mode}:{mode:'login'|'register'}) {
     setNotice(data.session?'Account created successfully. You can now sign in.':'Account created. Please check your email for the confirmation link before signing in.');
     setUsername('');setEmail('');setPassword('');
    }else{
-    const {error}=await db.auth.signInWithPassword({email:cleanEmail,password});if(error)throw error;
-    window.location.href='/dashboard';return;
-   }
+    const loginDb = supabase(rememberMe);
+    const {error}=await loginDb.auth.signInWithPassword({
+      email:cleanEmail,
+      password
+    });
+    if(error)throw error;
+    window.location.href='/dashboard';
+    return;
+}
   }catch(error:unknown){const message=error instanceof Error?error.message:'Authentication failed. Please try again.';setNotice(message);console.error('Helpdesk authentication error:',error);}
   finally{setBusy(false);}
  }
@@ -55,6 +62,16 @@ export default function AuthForm({mode}:{mode:'login'|'register'}) {
     {mode==='register'&&<label>{tr('username')}<input required minLength={3} maxLength={40} value={username} onChange={e=>setUsername(e.target.value)} autoComplete="username"/></label>}
     <label>{tr('email')}<input required type="email" value={email} onChange={e=>setEmail(e.target.value)} autoComplete="email"/></label>
     <label>{tr('password')}<input required type="password" minLength={8} value={password} onChange={e=>setPassword(e.target.value)} autoComplete={mode==='login'?'current-password':'new-password'}/></label>
+    {mode==='login'&&(
+  <label className="remember-row">
+    <input
+      type="checkbox"
+      checked={rememberMe}
+      onChange={e=>setRememberMe(e.target.checked)}
+    />
+    Remember me
+  </label>
+)}
     {mode==='login'&&<div className="forgot-row"><button className="text-button" type="button" onClick={sendReset} disabled={busy}>{lang==='ar'?'نسيت كلمة المرور؟':'Forgot password?'}</button></div>}
     <button type="submit" disabled={busy}>{busy?'Please wait...':mode==='login'?tr('signIn'):tr('create')}</button>
    </form>
