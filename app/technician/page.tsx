@@ -1,194 +1,224 @@
 
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import {useEffect,useMemo,useState} from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { supabase } from '@/lib/supabase';
+import {supabase} from '@/lib/supabase';
+import {Lang,t} from '@/lib/i18n';
 
-type Ticket = {
-  id: string;
-  ticket_number: number;
-  subject: string;
-  category: string;
-  priority: string;
-  status: string;
-  created_at: string;
-  updated_at: string;
-  first_response_at: string | null;
-  resolved_at: string | null;
-  profiles: {
-    username: string;
-    email: string;
-  } | null;
+type Row={
+ id:string;
+ ticket_number:number;
+ subject:string;
+ category:string;
+ description:string;
+ priority:string;
+ status:string;
+ office_location:string|null;
+ created_at:string;
+ profiles:{username:string;email:string}|null;
 };
 
-export default function TechnicianDashboard() {
-  const router = useRouter();
-  const [tickets, setTickets] = useState<Ticket[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+export default function Technician(){
+ const [lang,setLang]=useState<Lang>('en');
+ const [rows,setRows]=useState<Row[]>([]);
+ const [notice,setNotice]=useState('Loading…');
+ const [allowed,setAllowed]=useState(false);
+ const [search,setSearch]=useState('');
+ const [statusFilter,setStatusFilter]=useState('All');
+ const [priorityFilter,setPriorityFilter]=useState('All');
 
-  const loadTickets = useCallback(async () => {
-    setLoading(true);
-    setError('');
+ const tr=(k:Parameters<typeof t>[1])=>t(lang,k);
 
-    const db = supabase();
-    const { data: authData, error: authError } = await db.auth.getUser();
+ async function load(){
+  const db=supabase();
+  const {data:{user}}=await db.auth.getUser();
 
-    if (authError || !authData.user) {
-      router.replace('/');
-      return;
-    }
+  if(!user){location.href='/login';return;}
 
-    const { data: profile, error: profileError } = await db
-      .from('profiles')
-      .select('role')
-      .eq('id', authData.user.id)
-      .single();
+  const {data:p}=await db
+   .from('profiles')
+   .select('role,preferred_language')
+   .eq('id',user.id)
+   .single();
 
-    if (profileError || profile?.role !== 'technician') {
-      router.replace('/');
-      return;
-    }
+  setLang((p?.preferred_language||'en') as Lang);
 
-    const { data, error: ticketError } = await db
-      .from('tickets')
-      .select(`
-        id,
-        ticket_number,
-        subject,
-        category,
-        priority,
-        status,
-        created_at,
-        updated_at,
-        first_response_at,
-        resolved_at,
-        profiles!tickets_created_by_fkey(username,email)
-      `)
-      .eq('assigned_to', authData.user.id)
-      .order('created_at', { ascending: false });
-
-    if (ticketError) {
-      setError(ticketError.message);
-    } else {
-      setTickets((data || []) as unknown as Ticket[]);
-    }
-
-    setLoading(false);
-  }, [router]);
-
-  useEffect(() => {
-    loadTickets();
-  }, [loadTickets]);
-
-  const pending = tickets.filter(
-    t => !['Resolved', 'Closed'].includes(t.status)
-  ).length;
-
-  const completed = tickets.filter(
-    t => ['Resolved', 'Closed'].includes(t.status)
-  ).length;
-
-  const responded = tickets.filter(t => t.first_response_at).length;
-
-  async function signOut() {
-    await supabase().auth.signOut();
-    router.replace('/');
+  if(p?.role!=='technician'){
+   setNotice(tr('accessDenied'));
+   return;
   }
 
-  if (loading) {
-    return <main className="container"><p>Loading technician dashboard...</p></main>;
+  setAllowed(true);
+
+  const {data,error}=await db
+   .from('tickets')
+   .select('*,profiles!tickets_created_by_fkey(username,email)')
+   .eq('assigned_to',user.id)
+   .order('created_at',{ascending:false});
+
+  if(error){
+   setNotice(error.message);
+  }else{
+   setRows((data||[]) as Row[]);
+   setNotice('');
   }
+ }
 
-  return (
-    <main className="container">
-      <div className="page-header">
-        <div>
-          <h1>Technician Dashboard</h1>
-          <p className="small">Manage tickets assigned to you.</p>
-        </div>
+ useEffect(()=>{void load()},[]);
 
-        <div className="actions">
-          <button onClick={loadTickets}>Refresh</button>
-          <button onClick={signOut}>Sign out</button>
-        </div>
-      </div>
+ async function logout(){
+  await supabase().auth.signOut();
+  location.href='/login';
+ }
 
-      {error && <div className="notice">{error}</div>}
+ const filtered=useMemo(()=>rows.filter(r=>{
+  const term=search.trim().toLowerCase();
 
-      <div className="stats-grid">
-        <div className="card">
-          <h3>Assigned Tickets</h3>
-          <h2>{tickets.length}</h2>
-        </div>
+  const matches=!term||[
+   r.ticket_number,
+   r.subject,
+   r.category,
+   r.description,
+   r.office_location,
+   r.profiles?.username,
+   r.profiles?.email
+  ].join(' ').toLowerCase().includes(term);
 
-        <div className="card">
-          <h3>Pending</h3>
-          <h2>{pending}</h2>
-        </div>
+  return matches&&
+   (statusFilter==='All'||r.status===statusFilter)&&
+   (priorityFilter==='All'||r.priority===priorityFilter);
+ }),[rows,search,statusFilter,priorityFilter]);
 
-        <div className="card">
-          <h3>Resolved / Closed</h3>
-          <h2>{completed}</h2>
-        </div>
+ const openCount=rows.filter(r=>r.status==='Open').length;
+ const progressCount=rows.filter(r=>r.status==='In Progress').length;
+ const waitingCount=rows.filter(r=>r.status==='Waiting for User').length;
+ const resolvedCount=rows.filter(r=>r.status==='Resolved'||r.status==='Closed').length;
 
-        <div className="card">
-          <h3>First Response Recorded</h3>
-          <h2>{responded}</h2>
-        </div>
-      </div>
+ return <main className="shell" dir={lang==='ar'?'rtl':'ltr'}>
+  <header className="topbar">
+   <div>
+    <h1>Technician Dashboard</h1>
+    <p className="small">My assigned tickets · {filtered.length} / {rows.length}</p>
+   </div>
+   <div className="inline">
+    <Link href="/dashboard">{tr('back')}</Link>
+    <button onClick={logout}>{tr('logout')}</button>
+   </div>
+  </header>
 
-      <section className="card">
-        <h2>My Assigned Tickets</h2>
+  {notice&&<p className="notice-bar" role="status">{notice}</p>}
 
-        {tickets.length === 0 ? (
-          <p className="small">No tickets are currently assigned to you.</p>
-        ) : (
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Ticket</th>
-                  <th>Subject</th>
-                  <th>Employee</th>
-                  <th>Category</th>
-                  <th>Priority</th>
-                  <th>Status</th>
-                  <th>Created</th>
-                  <th>Action</th>
-                </tr>
-              </thead>
+  {allowed&&<>
+   <section className="admin-filters">
+    <div className="panel">
+     <h2>Assigned Tickets</h2>
+     <strong>{rows.length}</strong>
+    </div>
+    <div className="panel">
+     <h2>Open</h2>
+     <strong>{openCount}</strong>
+    </div>
+    <div className="panel">
+     <h2>In Progress</h2>
+     <strong>{progressCount}</strong>
+    </div>
+    <div className="panel">
+     <h2>Waiting for User</h2>
+     <strong>{waitingCount}</strong>
+    </div>
+    <div className="panel">
+     <h2>Resolved / Closed</h2>
+     <strong>{resolvedCount}</strong>
+    </div>
+   </section>
 
-              <tbody>
-                {tickets.map(ticket => (
-                  <tr key={ticket.id}>
-                    <td>#{ticket.ticket_number}</td>
-                    <td>{ticket.subject}</td>
-                    <td>
-                      {ticket.profiles?.username ||
-                        ticket.profiles?.email ||
-                        'Employee'}
-                    </td>
-                    <td>{ticket.category}</td>
-                    <td>{ticket.priority}</td>
-                    <td>{ticket.status}</td>
-                    <td>
-                      {new Date(ticket.created_at).toLocaleDateString()}
-                    </td>
-                    <td>
-                      <Link href={`/technician/tickets/${ticket.id}`}>
-                        Open ticket
-                      </Link>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
-    </main>
-  );
+   <section className="panel admin-list">
+    <h2>My Assigned Tickets</h2>
+
+    <div className="admin-filters">
+     <input
+      aria-label="Search tickets"
+      placeholder="Search ticket, employee, subject…"
+      value={search}
+      onChange={e=>setSearch(e.target.value)}
+     />
+
+     <select
+      aria-label="Filter by status"
+      value={statusFilter}
+      onChange={e=>setStatusFilter(e.target.value)}
+     >
+      <option>All</option>
+      {['Open','In Progress','Waiting for User','Resolved','Closed'].map(s=><option key={s}>{s}</option>)}
+     </select>
+
+     <select
+      aria-label="Filter by priority"
+      value={priorityFilter}
+      onChange={e=>setPriorityFilter(e.target.value)}
+     >
+      <option>All</option>
+      {['Low','Medium','High','Urgent'].map(p=><option key={p}>{p}</option>)}
+     </select>
+    </div>
+
+    <div className="admin-table-wrap">
+     <table className="admin-table">
+      <thead>
+       <tr>
+        <th>Ticket</th>
+        <th>Employee</th>
+        <th>Office Location</th>
+        <th>Issue</th>
+        <th>Priority</th>
+        <th>Status</th>
+        <th>Created</th>
+        <th>Actions</th>
+       </tr>
+      </thead>
+
+      <tbody>
+       {filtered.map(r=><tr key={r.id}>
+        <td>
+         <Link href={`/technician/tickets/${r.id}`}>
+          <strong>#{r.ticket_number}</strong>
+          <div className="small">{r.category}</div>
+         </Link>
+        </td>
+
+        <td>
+         {r.profiles?.username||'Employee'}
+         <div className="small">{r.profiles?.email||'—'}</div>
+        </td>
+
+        <td>{r.office_location||'—'}</td>
+
+        <td>
+         <strong>{r.subject}</strong>
+         <div className="small issue-description">{r.description}</div>
+        </td>
+
+        <td><span className="pill">{r.priority}</span></td>
+
+        <td>{r.status}</td>
+
+        <td>{new Date(r.created_at).toLocaleString(lang==='ar'?'ar-SA':'en-GB')}</td>
+
+        <td>
+         <Link href={`/technician/tickets/${r.id}`}>
+          View / Update →
+         </Link>
+        </td>
+       </tr>)}
+
+       {!filtered.length&&<tr>
+        <td colSpan={8} className="small">No matching assigned tickets.</td>
+       </tr>}
+      </tbody>
+     </table>
+    </div>
+   </section>
+  </>}
+ </main>;
 }
