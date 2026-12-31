@@ -29,12 +29,30 @@ export default function AuthForm({mode}:{mode:'login'|'register'}) {
     setUsername('');setEmail('');setPassword('');
    }else{
     const loginDb = supabase(rememberMe);
-    const {error}=await loginDb.auth.signInWithPassword({
+
+    const {data,error}=await loginDb.auth.signInWithPassword({
       email:cleanEmail,
       password
     });
+
     if(error)throw error;
-    window.location.href='/dashboard';
+
+    const {data:profile,error:profileError}=await loginDb
+      .from('profiles')
+      .select('role')
+      .eq('id',data.user.id)
+      .single();
+
+    if(profileError)throw new Error('Could not verify your account role: '+profileError.message);
+
+    if(profile.role==='admin'){
+      window.location.href='/admin';
+    }else if(profile.role==='technician'){
+      window.location.href='/technician';
+    }else{
+      window.location.href='/dashboard';
+    }
+
     return;
 }
   }catch(error:unknown){const message=error instanceof Error?error.message:'Authentication failed. Please try again.';setNotice(message);console.error('Helpdesk authentication error:',error);}
