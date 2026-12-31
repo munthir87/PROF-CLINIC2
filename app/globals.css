@@ -31,3 +31,17 @@
 .password-modal input {
   width: 100%;
 }
+.remember-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 5px;
+  width: fit-content;
+  cursor: pointer;
+}
+
+.remember-row input {
+  margin: 0;
+  width: 16px;
+  height: 16px;
+}
