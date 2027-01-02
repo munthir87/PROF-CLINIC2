@@ -131,102 +131,102 @@ export default function TicketConsole() {
     router.push('/login');
   }
 
+  
   return (
-    <main className="shell">
-      <header className="topbar">
-        <div>
-          <h1>Ticket Management</h1>
-          <p className="small">ProfClinic IT Helpdesk Technician Console</p>
+    <main className="premium-admin">
+      <header className="admin-header">
+        <div className="admin-brand">
+          <img src="/profclinic-logo.png" alt="ProfClinic" />
+          <div>
+            <h1>PROFCLINIC</h1>
+            <p>IT SERVICE MANAGEMENT</p>
+          </div>
         </div>
 
         <div className="inline">
-          <Link href="/technician">Back to Technician Dashboard</Link>
+          <Link href="/admin">Back to Dashboard</Link>
           <button onClick={logout}>Logout</button>
         </div>
       </header>
 
-      {notice && (
-        <p className="notice-bar" role="status">{notice}</p>
-      )}
+      <section className="admin-welcome">
+        <div>
+          <h1>Ticket Management</h1>
+          <p>Review and manage employee IT support requests.</p>
+        </div>
+        {ticket && <h2>Ticket #{ticket.ticket_number}</h2>}
+      </section>
+
+      {notice && <p className="notice-bar" role="status">{notice}</p>}
 
       {ticket && (
-        <section className="panel">
-          <h2>Ticket #{ticket.ticket_number}</h2>
+        <div className="premium-admin-section">
+          <section className="panel">
+            <h2>Employee Information</h2>
+            <p><strong>Name:</strong> {ticket.profiles?.username || 'Employee'}</p>
+            <p><strong>Email:</strong> {ticket.profiles?.email || '—'}</p>
+          </section>
 
-          <p className="small">
-            Created: {new Date(ticket.created_at).toLocaleString()}
-          </p>
+          <section className="panel">
+            <h2>Ticket Information</h2>
+            <p><strong>Subject:</strong> {ticket.subject}</p>
+            <p><strong>Category:</strong> {ticket.category}</p>
+            <p><strong>Description:</strong></p>
+            <p style={{ whiteSpace: 'pre-wrap' }}>{ticket.description}</p>
+            <p><strong>Created:</strong> {new Date(ticket.created_at).toLocaleString()}</p>
+          </section>
 
-          <hr />
+          <section className="panel">
+            <h2>Manage Ticket</h2>
 
-          <h3>Employee information</h3>
-          <p>
-            <strong>Name:</strong> {ticket.profiles?.username || 'Employee'}
-          </p>
-          <p>
-            <strong>Email:</strong> {ticket.profiles?.email || '—'}
-          </p>
-          <p>
-            <strong>Office location:</strong> {ticket.office_location || '—'}
-          </p>
+            <form className="stack" onSubmit={saveTicket}>
+              <label htmlFor="ticket-status">Status</label>
+              <select
+                id="ticket-status"
+                value={status}
+                onChange={e => setStatus(e.target.value)}
+              >
+                {['Open', 'In Progress', 'Waiting for User', 'Resolved', 'Closed'].map(s => (
+                  <option key={s} value={s}>{s}</option>
+                ))}
+              </select>
 
-          <hr />
+              <label htmlFor="ticket-priority">Priority</label>
+              <select
+                id="ticket-priority"
+                value={priority}
+                onChange={e => setPriority(e.target.value)}
+              >
+                {['Low', 'Medium', 'High', 'Urgent'].map(p => (
+                  <option key={p} value={p}>{p}</option>
+                ))}
+              </select>
 
-          <h3>Ticket information</h3>
-          <p><strong>Subject:</strong> {ticket.subject}</p>
-          <p><strong>Category:</strong> {ticket.category}</p>
+              <label htmlFor="admin-note">IT Notes / Response to Employee</label>
+              <textarea
+                id="admin-note"
+                rows={6}
+                value={adminNote}
+                onChange={e => setAdminNote(e.target.value)}
+                placeholder="Enter IT response or notes..."
+              />
 
-          <p><strong>Description:</strong></p>
-          <p style={{ whiteSpace: 'pre-wrap' }}>
-            {ticket.description}
-          </p>
+              <div className="inline">
+                <button type="submit" disabled={saving}>
+                  {saving ? 'Saving...' : 'Save Changes'}
+                </button>
 
-          <hr />
-
-          <h3>Manage ticket</h3>
-
-          <form className="stack" onSubmit={saveTicket}>
-            <label htmlFor="ticket-status">Status</label>
-            <select
-              id="ticket-status"
-              value={status}
-              onChange={e => setStatus(e.target.value)}
-            >
-              {['Open', 'In Progress', 'Waiting for User', 'Resolved', 'Closed'].map(s => (
-                <option key={s} value={s}>{s}</option>
-              ))}
-            </select>
-
-            <label htmlFor="ticket-priority">Priority</label>
-            <select
-              id="ticket-priority"
-              value={priority}
-              onChange={e => setPriority(e.target.value)}
-            >
-              {['Low', 'Medium', 'High', 'Urgent'].map(p => (
-                <option key={p} value={p}>{p}</option>
-              ))}
-            </select>
-
-            <label htmlFor="admin-note">
-              IT notes / Response to employee
-            </label>
-
-            <textarea
-              id="admin-note"
-              rows={6}
-              value={adminNote}
-              onChange={e => setAdminNote(e.target.value)}
-              placeholder="Enter IT response or notes..."
-            />
-
-            <div className="inline">
-              <button type="submit" disabled={saving}>
-                {saving ? 'Saving...' : 'Save changes'}
-              </button>
-            </div>
-          </form>
-        </section>
+                <button
+                  type="button"
+                  className="danger-button"
+                  onClick={deleteTicket}
+                >
+                  Delete Ticket
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
       )}
     </main>
   );
