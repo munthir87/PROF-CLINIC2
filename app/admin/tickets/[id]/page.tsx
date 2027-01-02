@@ -38,6 +38,7 @@ export default function TicketConsole() {
   useEffect(() => {
     async function loadTicket() {
       const db = supabase();
+
       const { data: { user } } = await db.auth.getUser();
 
       if (!user) {
@@ -52,23 +53,23 @@ export default function TicketConsole() {
         .single();
 
       if (profile?.role !== 'admin') {
-  setNotice('Access denied.');
-  return;
-}
+        setNotice('Access denied.');
+        return;
+      }
 
       const { data, error } = await db
         .from('tickets')
         .select('*,profiles!tickets_created_by_fkey(username,email)')
         .eq('id', id)
-        .eq('assigned_to', user.id)
-        .single();
+        .maybeSingle();
 
       if (error || !data) {
-        setNotice(error?.message || 'Ticket not found or not assigned to you.');
+        setNotice(error?.message || 'Ticket not found.');
         return;
       }
 
       const row = data as unknown as Ticket;
+
       setTicket(row);
       setStatus(row.status);
       setPriority(row.priority);
@@ -86,33 +87,45 @@ export default function TicketConsole() {
     setSaving(true);
     setNotice('');
 
-    const db = supabase();
-    const { data: { user } } = await db.auth.getUser();
-
-    if (!user) {
-      router.replace('/login');
-      setSaving(false);
-      return;
-    }
-
-    const { data, error } = await db
+    const { error } = await supabase()
       .from('tickets')
-      .update({ status, priority, admin_note: adminNote })
-      .eq('id', ticket.id)
-      .eq('assigned_to', user.id)
-      .select('id')
-      .maybeSingle();
+      .update({
+        status,
+        priority,
+        admin_note: adminNote
+      })
+      .eq('id', ticket.id);
 
     if (error) {
       setNotice(error.message);
-    } else if (!data) {
-      setNotice('Ticket could not be updated. Please check its assignment.');
     } else {
       setNotice('Ticket updated successfully.');
       setTicket({ ...ticket, status, priority, admin_note: adminNote });
     }
 
     setSaving(false);
+  }
+
+  async function deleteTicket() {
+    if (!ticket) return;
+
+    const confirmed = window.confirm(
+      `Permanently delete ticket #${ticket.ticket_number}? This cannot be undone.`
+    );
+
+    if (!confirmed) return;
+
+    const { error } = await supabase()
+      .from('tickets')
+      .delete()
+      .eq('id', ticket.id);
+
+    if (error) {
+      setNotice(error.message);
+      return;
+    }
+
+    router.push('/admin');
   }
 
   async function logout() {
@@ -132,7 +145,7 @@ export default function TicketConsole() {
         </div>
 
         <div className="inline">
-          <Link href="/technician">Back to Dashboard</Link>
+          <Link href="/admin">Back to Dashboard</Link>
           <button onClick={logout}>Logout</button>
         </div>
       </header>
@@ -140,12 +153,15 @@ export default function TicketConsole() {
       <section className="admin-welcome">
         <div>
           <h1>Ticket Management</h1>
-          <p>Review and manage your assigned IT support request.</p>
+          <p>Review and manage employee IT support requests.</p>
         </div>
+
         {ticket && <h2>Ticket #{ticket.ticket_number}</h2>}
       </section>
 
-      {notice && <p className="notice-bar" role="status">{notice}</p>}
+      {notice && (
+        <p className="notice-bar" role="status">{notice}</p>
+      )}
 
       {ticket && (
         <div className="premium-admin-section">
@@ -203,6 +219,14 @@ export default function TicketConsole() {
               <div className="inline">
                 <button type="submit" disabled={saving}>
                   {saving ? 'Saving...' : 'Save Changes'}
+                </button>
+
+                <button
+                  type="button"
+                  className="danger-button"
+                  onClick={deleteTicket}
+                >
+                  Delete Ticket
                 </button>
               </div>
             </form>
