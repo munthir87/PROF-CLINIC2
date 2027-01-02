@@ -265,284 +265,250 @@ export default function Admin(){
    (priorityFilter==='All'||r.priority===priorityFilter);
  }),[rows,search,statusFilter,priorityFilter]);
 
- return <main className="shell" dir={lang==='ar'?'rtl':'ltr'}>
-  <header className="topbar">
-   <div>
-    <h1>{tr('itAdmin')}</h1>
-    <p className="small">{tr('allTickets')} · {filtered.length} / {rows.length}</p>
-   </div>
-   <div className="inline">
-    <Link href="/dashboard">{tr('back')}</Link>
-    <button onClick={logout}>{tr('logout')}</button>
-   </div>
-  </header>
-
-  {notice&&<p className="notice-bar" role="status">{notice}</p>}
-
-  {allowed&&<section className="panel admin-list">
-   <h2>{tr('allTickets')}</h2>
-
-   <div className="admin-filters">
-    <input
-     aria-label="Search tickets"
-     placeholder="Search ticket, employee, subject…"
-     value={search}
-     onChange={e=>setSearch(e.target.value)}
-    />
-
-    <select
-     aria-label="Filter by status"
-     value={statusFilter}
-     onChange={e=>setStatusFilter(e.target.value)}
-    >
-     <option>All</option>
-     {['Open','In Progress','Waiting for User','Resolved','Closed'].map(s=><option key={s}>{s}</option>)}
-    </select>
-
-    <select
-     aria-label="Filter by priority"
-     value={priorityFilter}
-     onChange={e=>setPriorityFilter(e.target.value)}
-    >
-     <option>All</option>
-     {['Low','Medium','High','Urgent'].map(p=><option key={p}>{p}</option>)}
-    </select>
-   </div>
-
-   <div className="admin-table-wrap">
-    <table className="admin-table">
-     <thead>
-      <tr>
-       <th>Ticket</th>
-       <th>Employee</th>
-       <th>Issue</th>
-       <th>Priority</th>
-       <th>Status / Update</th>
-       <th>Assigned Technician</th>
-       <th>Created</th>
-       <th>Actions</th>
-      </tr>
-     </thead>
-
-     <tbody>
-      {filtered.map(r=><tr key={r.id}>
-       <td>
-        <Link href={`/admin/tickets/${r.id}`}>
-         <strong>#{r.ticket_number}</strong>
-         <div className="small">{r.category}</div>
-         <span className="small">View / Manage →</span>
-        </Link>
-       </td>
-
-       <td>
-        {r.profiles?.username||'Employee'}
-        <div className="small">{r.profiles?.email||'—'}</div>
-       </td>
-
-       <td>
- <strong>{r.subject}</strong>
-
- <div className="small issue-description">
-  {r.description}
- </div>
-
- <div className="small" style={{
-  marginTop:'8px',
-  padding:'7px',
-  background:'#edf5f7',
-  borderRadius:'6px',
-  color:'#24566a'
- }}>
-  <strong>Office Location:</strong>{' '}
-  {r.office_location||'Not provided'}
- </div>
-</td>
-
-       <td><span className="pill">{r.priority}</span></td>
-
-       <td>
-        <form
-         className="stack row-update"
-         onSubmit={e=>{
-          e.preventDefault();
-          void update(r.id,e.currentTarget);
-         }}
-        >
-         <select name="status" defaultValue={r.status} aria-label={`Status for ticket ${r.ticket_number}`}>
-          {['Open','In Progress','Waiting for User','Resolved','Closed'].map(s=><option key={s}>{s}</option>)}
-         </select>
-
-         <select name="priority" defaultValue={r.priority} aria-label={`Priority for ticket ${r.ticket_number}`}>
-          {['Low','Medium','High','Urgent'].map(s=><option key={s}>{s}</option>)}
-         </select>
-
-         <textarea
-          name="admin_note"
-          defaultValue={r.admin_note||''}
-          placeholder="IT notes / response"
-          aria-label={`IT notes for ticket ${r.ticket_number}`}
-         />
-
-         <button type="submit">{tr('save')}</button>
-        </form>
-       </td>
-
-       <td>
-        <select
-         aria-label={`Assign technician to ticket ${r.ticket_number}`}
-         value={r.assigned_to||''}
-         onChange={e=>void assignTechnician(r,e.target.value)}
-        >
-         <option value="">Unassigned</option>
-         {technicians.map(tech=>
-          <option key={tech.id} value={tech.id}>
-           {tech.username} ({tech.email})
-          </option>
-         )}
-        </select>
-       </td>
-
-       <td>{new Date(r.created_at).toLocaleString(lang==='ar'?'ar-SA':'en-GB')}</td>
-
-       <td>
-        <button
-         type="button"
-         className="danger-button"
-         onClick={()=>void deleteTicket(r)}
-        >
-         Delete ticket
-        </button>
-       </td>
-      </tr>)}
-
-      {!filtered.length&&<tr><td colSpan={8} className="small">No matching tickets.</td></tr>}
-     </tbody>
-    </table>
-   </div>
-  </section>}
-
-  {allowed&&<section className="panel admin-list">
-   <h2>User management</h2>
-   <p className="small">Send password reset emails or permanently remove employee accounts. Deleting a user also deletes all tickets they created.</p>
-
-   <input
-    aria-label="Search users"
-    placeholder="Search users by name or email…"
-    value={userSearch}
-    onChange={e=>setUserSearch(e.target.value)}
-   />
-
-   <div className="admin-table-wrap">
-    <table className="admin-table">
-     <thead>
-      <tr>
-       <th>Employee</th>
-       <th>Role</th>
-       <th>Created</th>
-       <th>Last sign in</th>
-       <th>Actions</th>
-      </tr>
-     </thead>
-
-     <tbody>
-      {users.filter(u=>`${u.username} ${u.email}`.toLowerCase().includes(userSearch.toLowerCase())).map(u=><tr key={u.id}>
-       <td>
-        <strong>{u.username}</strong>
-        <div className="small">{u.email}</div>
-       </td>
-       <td>{u.role}</td>
-       <td>{new Date(u.created_at).toLocaleDateString()}</td>
-       <td>{u.last_sign_in_at?new Date(u.last_sign_in_at).toLocaleString():'Never'}</td>
-       <td>
-        <div className="inline">
-         <button
-          type="button"
-          onClick={()=>{
-           setSelectedUser(u);
-           setNewPassword('');
-           setConfirmPassword('');
-           setNotice('');
-          }}
-         >
-          Reset password
-         </button>
-
-         <button
-          type="button"
-          className="danger-button"
-          disabled={u.id===currentUserId}
-          onClick={()=>void deleteUser(u)}
-         >
-          Delete user
-         </button>
-        </div>
-       </td>
-      </tr>)}
-
-      {!users.length&&<tr><td colSpan={5} className="small">No users found.</td></tr>}
-     </tbody>
-    </table>
-   </div>
-  </section>}
-
-  {selectedUser&&<div className="modal-overlay">
-   <section className="panel password-modal">
-    <h2>Reset employee password</h2>
-
-    {resetError&&<p role="alert" style={{color:'red'}}>{resetError}</p>}
-
-    <p className="small">
-     Employee: <strong>{selectedUser.username}</strong><br/>
-     Email: {selectedUser.email}
-    </p>
-
-    <form onSubmit={e=>{
-     e.preventDefault();
-     void resetEmployeePassword();
-    }}>
-     <label htmlFor="new-password">New password</label>
-     <input
-      id="new-password"
-      type="password"
-      autoComplete="new-password"
-      minLength={8}
-      required
-      value={newPassword}
-      onChange={e=>setNewPassword(e.target.value)}
-      placeholder="Enter new password"
-     />
-
-     <label htmlFor="confirm-password">Confirm new password</label>
-     <input
-      id="confirm-password"
-      type="password"
-      autoComplete="new-password"
-      minLength={8}
-      required
-      value={confirmPassword}
-      onChange={e=>setConfirmPassword(e.target.value)}
-      placeholder="Confirm new password"
-     />
-
-     <div className="inline">
-      <button type="submit" disabled={resetting}>
-       {resetting?'Resetting...':'Save new password'}
-      </button>
-
-      <button
-       type="button"
-       disabled={resetting}
-       onClick={()=>{
-        setSelectedUser(null);
-        setNewPassword('');
-        setConfirmPassword('');
-       }}
-      >
-       Cancel
-      </button>
+ 
+ return (
+  <main className="shell premium-admin" dir={lang==='ar'?'rtl':'ltr'}>
+   <header className="admin-header">
+    <div className="admin-brand">
+     <img src="/profclinic-logo.png" alt="ProfClinic" />
+     <div>
+      <h1>IT Service Management</h1>
+      <p>ProfClinic · Administrator Dashboard</p>
      </div>
-    </form>
-   </section>
-  </div>}
- </main>;
+    </div>
+
+    <div className="admin-header-actions">
+     <Link href="/dashboard">Employee Portal</Link>
+     <button onClick={logout}>Logout</button>
+    </div>
+   </header>
+
+   {notice && <p className="notice-bar" role="status">{notice}</p>}
+
+   {allowed && (
+    <>
+     <section className="admin-welcome">
+      <div>
+       <span className="admin-eyebrow">ADMINISTRATION</span>
+       <h2>Helpdesk Overview</h2>
+       <p>Monitor support requests, manage employees and coordinate IT operations.</p>
+      </div>
+      <div className="admin-date">
+       {new Date().toLocaleDateString(lang==='ar'?'ar-SA':'en-GB',{
+        weekday:'long',year:'numeric',month:'long',day:'numeric'
+       })}
+      </div>
+     </section>
+
+     <section className="admin-stats">
+      <article className="admin-stat">
+       <span>Total Tickets</span>
+       <strong>{rows.length}</strong>
+       <small>All support requests</small>
+      </article>
+      <article className="admin-stat">
+       <span>Open</span>
+       <strong>{rows.filter(r=>r.status==='Open').length}</strong>
+       <small>Awaiting action</small>
+      </article>
+      <article className="admin-stat">
+       <span>In Progress</span>
+       <strong>{rows.filter(r=>r.status==='In Progress').length}</strong>
+       <small>Being handled by IT</small>
+      </article>
+      <article className="admin-stat">
+       <span>Resolved</span>
+       <strong>{rows.filter(r=>r.status==='Resolved'||r.status==='Closed').length}</strong>
+       <small>Completed tickets</small>
+      </article>
+      <article className="admin-stat urgent-stat">
+       <span>Urgent</span>
+       <strong>{rows.filter(r=>r.priority==='Urgent'&&r.status!=='Resolved'&&r.status!=='Closed').length}</strong>
+       <small>Require attention</small>
+      </article>
+     </section>
+
+     <section className="panel premium-admin-section">
+      <div className="admin-section-heading">
+       <div>
+        <span className="admin-eyebrow">SUPPORT OPERATIONS</span>
+        <h2>Ticket Management</h2>
+        <p>{filtered.length} matching tickets out of {rows.length}</p>
+       </div>
+      </div>
+
+      <div className="admin-filters">
+       <input
+        aria-label="Search tickets"
+        placeholder="Search ticket, employee, subject…"
+        value={search}
+        onChange={e=>setSearch(e.target.value)}
+       />
+       <select value={statusFilter} onChange={e=>setStatusFilter(e.target.value)} aria-label="Filter by status">
+        <option>All</option>
+        {['Open','In Progress','Waiting for User','Resolved','Closed'].map(s=><option key={s}>{s}</option>)}
+       </select>
+       <select value={priorityFilter} onChange={e=>setPriorityFilter(e.target.value)} aria-label="Filter by priority">
+        <option>All</option>
+        {['Low','Medium','High','Urgent'].map(p=><option key={p}>{p}</option>)}
+       </select>
+      </div>
+
+      <div className="admin-table-wrap">
+       <table className="admin-table premium-table">
+        <thead>
+         <tr>
+          <th>Ticket</th>
+          <th>Employee</th>
+          <th>Issue & Location</th>
+          <th>Priority</th>
+          <th>Status & IT Response</th>
+          <th>Technician</th>
+          <th>Created</th>
+          <th>Actions</th>
+         </tr>
+        </thead>
+        <tbody>
+         {filtered.map(r=>(
+          <tr key={r.id}>
+           <td>
+            <Link href={`/admin/tickets/${r.id}`} className="admin-ticket-link">
+             <strong>#{r.ticket_number}</strong>
+             <small>{r.category}</small>
+             <small>View details →</small>
+            </Link>
+           </td>
+           <td>
+            <strong>{r.profiles?.username||'Employee'}</strong>
+            <small>{r.profiles?.email||'—'}</small>
+           </td>
+           <td>
+            <strong>{r.subject}</strong>
+            <small className="issue-description">{r.description}</small>
+            <div className="admin-location">
+             <strong>Office:</strong> {r.office_location||'Not provided'}
+            </div>
+           </td>
+           <td><span className={`admin-priority priority-${r.priority.toLowerCase()}`}>{r.priority}</span></td>
+           <td>
+            <form className="stack row-update" onSubmit={e=>{
+             e.preventDefault();
+             void update(r.id,e.currentTarget);
+            }}>
+             <select name="status" defaultValue={r.status} aria-label={`Status for ticket ${r.ticket_number}`}>
+              {['Open','In Progress','Waiting for User','Resolved','Closed'].map(s=><option key={s}>{s}</option>)}
+             </select>
+             <select name="priority" defaultValue={r.priority} aria-label={`Priority for ticket ${r.ticket_number}`}>
+              {['Low','Medium','High','Urgent'].map(s=><option key={s}>{s}</option>)}
+             </select>
+             <textarea name="admin_note" defaultValue={r.admin_note||''} placeholder="IT notes / response" aria-label={`IT notes for ticket ${r.ticket_number}`} />
+             <button type="submit">{tr('save')}</button>
+            </form>
+           </td>
+           <td>
+            <select
+             aria-label={`Assign technician to ticket ${r.ticket_number}`}
+             value={r.assigned_to||''}
+             onChange={e=>void assignTechnician(r,e.target.value)}
+            >
+             <option value="">Unassigned</option>
+             {technicians.map(tech=><option key={tech.id} value={tech.id}>{tech.username}</option>)}
+            </select>
+           </td>
+           <td>{new Date(r.created_at).toLocaleString(lang==='ar'?'ar-SA':'en-GB')}</td>
+           <td>
+            <button type="button" className="danger-button" onClick={()=>void deleteTicket(r)}>Delete</button>
+           </td>
+          </tr>
+         ))}
+         {!filtered.length&&<tr><td colSpan={8} className="small">No matching tickets.</td></tr>}
+        </tbody>
+       </table>
+      </div>
+     </section>
+
+     <section className="panel premium-admin-section">
+      <div className="admin-section-heading">
+       <div>
+        <span className="admin-eyebrow">ACCOUNT ADMINISTRATION</span>
+        <h2>Employee Management</h2>
+        <p>Manage employee accounts and account access.</p>
+       </div>
+       <div className="admin-user-count">{users.length} Accounts</div>
+      </div>
+
+      <input
+       aria-label="Search users"
+       placeholder="Search employees by name or email…"
+       value={userSearch}
+       onChange={e=>setUserSearch(e.target.value)}
+      />
+
+      <div className="admin-table-wrap">
+       <table className="admin-table premium-table">
+        <thead>
+         <tr>
+          <th>Employee</th>
+          <th>Role</th>
+          <th>Account Created</th>
+          <th>Last Sign In</th>
+          <th>Actions</th>
+         </tr>
+        </thead>
+        <tbody>
+         {users.filter(u=>`${u.username} ${u.email}`.toLowerCase().includes(userSearch.toLowerCase())).map(u=>(
+          <tr key={u.id}>
+           <td><strong>{u.username}</strong><small>{u.email}</small></td>
+           <td><span className="admin-role">{u.role}</span></td>
+           <td>{new Date(u.created_at).toLocaleDateString()}</td>
+           <td>{u.last_sign_in_at?new Date(u.last_sign_in_at).toLocaleString():'Never'}</td>
+           <td>
+            <div className="inline">
+             <button type="button" onClick={()=>{
+              setSelectedUser(u);
+              setNewPassword('');
+              setConfirmPassword('');
+              setNotice('');
+             }}>Reset Password</button>
+             <button type="button" className="danger-button" disabled={u.id===currentUserId} onClick={()=>void deleteUser(u)}>Delete User</button>
+            </div>
+           </td>
+          </tr>
+         ))}
+         {!users.length&&<tr><td colSpan={5} className="small">No users found.</td></tr>}
+        </tbody>
+       </table>
+      </div>
+     </section>
+    </>
+   )}
+
+   {selectedUser&&(
+    <div className="modal-overlay">
+     <section className="panel password-modal">
+      <h2>Reset Employee Password</h2>
+      {resetError&&<p role="alert" style={{color:'red'}}>{resetError}</p>}
+      <p className="small">Employee: <strong>{selectedUser.username}</strong><br/>Email: {selectedUser.email}</p>
+      <form onSubmit={e=>{
+       e.preventDefault();
+       void resetEmployeePassword();
+      }}>
+       <label htmlFor="new-password">New Password</label>
+       <input id="new-password" type="password" autoComplete="new-password" minLength={8} required value={newPassword} onChange={e=>setNewPassword(e.target.value)} placeholder="Enter new password" />
+       <label htmlFor="confirm-password">Confirm New Password</label>
+       <input id="confirm-password" type="password" autoComplete="new-password" minLength={8} required value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} placeholder="Confirm new password" />
+       <div className="inline">
+        <button type="submit" disabled={resetting}>{resetting?'Resetting…':'Save New Password'}</button>
+        <button type="button" disabled={resetting} onClick={()=>{
+         setSelectedUser(null);
+         setNewPassword('');
+         setConfirmPassword('');
+        }}>Cancel</button>
+       </div>
+      </form>
+     </section>
+    </div>
+   )}
+  </main>
+ );
 }
