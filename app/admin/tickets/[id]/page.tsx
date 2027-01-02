@@ -51,10 +51,10 @@ export default function TicketConsole() {
         .eq('id', user.id)
         .single();
 
-      if (profile?.role !== 'technician') {
-        setNotice('Access denied.');
-        return;
-      }
+      if (profile?.role !== 'admin') {
+  setNotice('Access denied.');
+  return;
+}
 
       const { data, error } = await db
         .from('tickets')
