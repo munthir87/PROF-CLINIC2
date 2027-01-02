@@ -125,7 +125,27 @@ export default function TicketConsole() {
 
     setSaving(false);
   }
+async function deleteTicket() {
+  if (!ticket) return;
 
+  const confirmed = window.confirm(
+    `Permanently delete ticket #${ticket.ticket_number}? This cannot be undone.`
+  );
+
+  if (!confirmed) return;
+
+  const { error } = await supabase()
+    .from('tickets')
+    .delete()
+    .eq('id', ticket.id);
+
+  if (error) {
+    setNotice(error.message);
+    return;
+  }
+
+  router.push('/admin');
+}
   async function logout() {
     await supabase().auth.signOut();
     router.push('/login');
