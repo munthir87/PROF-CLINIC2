@@ -12,6 +12,7 @@ type Row={
  subject:string;
  category:string;
  description:string;
+ office_location:string|null;
  priority:string;
  status:string;
  admin_note:string|null;
@@ -339,9 +340,23 @@ export default function Admin(){
        </td>
 
        <td>
-        <strong>{r.subject}</strong>
-        <div className="small issue-description">{r.description}</div>
-       </td>
+ <strong>{r.subject}</strong>
+
+ <div className="small issue-description">
+  {r.description}
+ </div>
+
+ <div className="small" style={{
+  marginTop:'8px',
+  padding:'7px',
+  background:'#edf5f7',
+  borderRadius:'6px',
+  color:'#24566a'
+ }}>
+  <strong>Office Location:</strong>{' '}
+  {r.office_location||'Not provided'}
+ </div>
+</td>
 
        <td><span className="pill">{r.priority}</span></td>
 
