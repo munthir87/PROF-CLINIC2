@@ -113,9 +113,12 @@ export default function AuthForm({mode}:{mode:'login'|'register'}) {
 
     <section className="auth-visual">
      <div className="visual-brand">
-      <span className="brand-symbol">+</span>
-      <span>PROFCLINIC</span>
-     </div>
+  <img
+    src="/profclinic-logo.png"
+    alt="ProfClinic"
+    className="official-logo"
+  />
+</div>
 
      <div className="visual-content">
       <span className="visual-tag">
