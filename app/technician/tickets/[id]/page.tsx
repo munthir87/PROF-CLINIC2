@@ -1,72 +1,47 @@
 
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
-import Link from 'next/link';
+import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
 
 type Ticket = {
   id: string;
   ticket_number: number;
-  created_by: string;
   subject: string;
   category: string;
   description: string;
   priority: string;
   status: string;
+  admin_note: string | null;
+  office_location: string | null;
   created_at: string;
-  first_assigned_at: string | null;
-  first_response_at: string | null;
-  resolved_at: string | null;
-  closed_at: string | null;
   profiles: {
     username: string;
     email: string;
   } | null;
 };
 
-type Response = {
-  id: string;
-  message: string;
-  author_id: string | null;
-  created_at: string;
-};
-
-type Activity = {
-  id: string;
-  event_type: string;
-  details: Record<string, unknown>;
-  created_at: string;
-};
-
-export default function TechnicianTicketPage() {
-  const params = useParams();
+export default function TechnicianTicketConsole() {
+  const params = useParams<{ id: string }>();
   const router = useRouter();
-  const ticketId = String(params.id);
+  const id = params.id;
 
   const [ticket, setTicket] = useState<Ticket | null>(null);
-  const [responses, setResponses] = useState<Response[]>([]);
-  const [activity, setActivity] = useState<Activity[]>([]);
   const [status, setStatus] = useState('Open');
   const [priority, setPriority] = useState('Medium');
-  const [message, setMessage] = useState('');
-  const [loading, setLoading] = useState(true);
+  const [adminNote, setAdminNote] = useState('');
+  const [notice, setNotice] = useState('Loading ticket...');
   const [saving, setSaving] = useState(false);
-  const [sending, setSending] = useState(false);
-  const [notice, setNotice] = useState('');
 
-  const loadTicket = useCallback(async () => {
-    setLoading(true);
-    setNotice('');
-
-    try {
+  useEffect(() => {
+    async function loadTicket() {
       const db = supabase();
 
-      const { data: authData, error: authError } =
-        await db.auth.getUser();
+      const { data: { user } } = await db.auth.getUser();
 
-      if (authError || !authData.user) {
+      if (!user) {
         router.replace('/login');
         return;
       }
@@ -74,278 +49,218 @@ export default function TechnicianTicketPage() {
       const { data: profile, error: profileError } = await db
         .from('profiles')
         .select('role')
-        .eq('id', authData.user.id)
+        .eq('id', user.id)
         .single();
 
       if (profileError || profile?.role !== 'technician') {
-        router.replace('/dashboard');
+        setNotice('Access denied.');
         return;
       }
 
-      const { data: ticketData, error: ticketError } = await db
+      const { data, error } = await db
         .from('tickets')
-        .select(`
-          *,
-          profiles!tickets_created_by_fkey(username,email)
-        `)
-        .eq('id', ticketId)
-        .eq('assigned_to', authData.user.id)
-        .single();
+        .select('*,profiles!tickets_created_by_fkey(username,email)')
+        .eq('id', id)
+        .eq('assigned_to', user.id)
+        .maybeSingle();
 
-      if (ticketError) throw ticketError;
+      if (error || !data) {
+        setNotice(error?.message || 'Ticket not found or not assigned to you.');
+        return;
+      }
 
-      setTicket(ticketData as unknown as Ticket);
-      setStatus(ticketData.status);
-      setPriority(ticketData.priority);
+      const row = data as unknown as Ticket;
 
-      const { data: responseData, error: responseError } = await db
-        .from('ticket_responses')
-        .select('id,message,author_id,created_at')
-        .eq('ticket_id', ticketId)
-        .order('created_at', { ascending: true });
-
-      if (responseError) throw responseError;
-      setResponses(responseData || []);
-
-      const { data: activityData, error: activityError } = await db
-        .from('ticket_activity')
-        .select('id,event_type,details,created_at')
-        .eq('ticket_id', ticketId)
-        .order('created_at', { ascending: true });
-
-      if (activityError) throw activityError;
-      setActivity((activityData || []) as Activity[]);
-
-    } catch (error) {
-      setNotice(
-        error instanceof Error
-          ? error.message
-          : 'Unable to load ticket.'
-      );
-    } finally {
-      setLoading(false);
+      setTicket(row);
+      setStatus(row.status);
+      setPriority(row.priority);
+      setAdminNote(row.admin_note || '');
+      setNotice('');
     }
-  }, [ticketId, router]);
 
-  useEffect(() => {
-    loadTicket();
-  }, [loadTicket]);
+    if (id) void loadTicket();
+  }, [id, router]);
 
-  async function saveChanges() {
-    if (!ticket || saving) return;
+  async function saveTicket(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+
+    if (!ticket) return;
 
     setSaving(true);
     setNotice('');
 
-    try {
-      const db = supabase();
+    const db = supabase();
 
-      const { data: authData } = await db.auth.getUser();
+    const { data: { user } } = await db.auth.getUser();
 
-      if (!authData.user) throw new Error('Please sign in again.');
-
-      const { error } = await db
-        .from('tickets')
-        .update({ status, priority })
-        .eq('id', ticket.id)
-        .eq('assigned_to', authData.user.id);
-
-      if (error) throw error;
-
-      setNotice('Ticket updated successfully.');
-      await loadTicket();
-
-    } catch (error) {
-      setNotice(
-        error instanceof Error
-          ? error.message
-          : 'Unable to update ticket.'
-      );
-    } finally {
+    if (!user) {
+      router.replace('/login');
       setSaving(false);
-    }
-  }
-
-  async function sendResponse() {
-    if (!ticket || sending || !message.trim()) return;
-
-    setSending(true);
-    setNotice('');
-
-    try {
-      const db = supabase();
-
-      const { data: authData, error: authError } =
-        await db.auth.getUser();
-
-      if (authError || !authData.user) {
-        throw new Error('Please sign in again.');
-      }
-
-      const { error } = await db
-        .from('ticket_responses')
-        .insert({
-          ticket_id: ticket.id,
-          author_id: authData.user.id,
-          message: message.trim()
-        });
-
-      if (error) throw error;
-
-      setMessage('');
-      setNotice('Response sent successfully.');
-      await loadTicket();
-
-    } catch (error) {
-      setNotice(
-        error instanceof Error
-          ? error.message
-          : 'Unable to send response.'
-      );
-    } finally {
-      setSending(false);
-    }
-  }
-
-  function formatDate(value: string | null) {
-    return value ? new Date(value).toLocaleString() : 'Not recorded';
-  }
-
-  function activityLabel(item: Activity) {
-    if (item.event_type === 'status_changed') {
-      return `Status: ${item.details.old_status || 'Unknown'} → ${item.details.new_status || 'Unknown'}`;
+      return;
     }
 
-    if (item.event_type === 'assignment_changed') {
-      return 'Ticket assignment changed';
+    const { data, error } = await db
+      .from('tickets')
+      .update({
+        status,
+        priority,
+        admin_note: adminNote
+      })
+      .eq('id', ticket.id)
+      .eq('assigned_to', user.id)
+      .select('id')
+      .maybeSingle();
+
+    if (error) {
+      setNotice(error.message);
+    } else if (!data) {
+      setNotice('Ticket could not be updated. Please check its assignment.');
+    } else {
+      setNotice('Ticket updated successfully.');
+
+      setTicket({
+        ...ticket,
+        status,
+        priority,
+        admin_note: adminNote
+      });
     }
 
-    return item.event_type.replaceAll('_', ' ');
+    setSaving(false);
   }
 
-  if (loading) {
-    return <main className="container"><p>Loading ticket...</p></main>;
-  }
-
-  if (!ticket) {
-    return (
-      <main className="container">
-        <p>{notice || 'Ticket not found or not assigned to you.'}</p>
-        <Link href="/technician">Back to dashboard</Link>
-      </main>
-    );
+  async function logout() {
+    await supabase().auth.signOut();
+    router.push('/login');
   }
 
   return (
-    <main className="container">
-      <div className="page-header">
-        <div>
-          <h1>Ticket #{ticket.ticket_number}</h1>
-          <p className="small">Technician Ticket Management</p>
+    <main className="premium-admin">
+      <header className="admin-header">
+        <div className="admin-brand">
+          <img src="/profclinic-logo.png" alt="ProfClinic" />
+
+          <div>
+            <h1>PROFCLINIC</h1>
+            <p>IT SERVICE MANAGEMENT</p>
+          </div>
         </div>
-        <Link href="/technician">← Back to Dashboard</Link>
-      </div>
 
-      {notice && <p className="notice">{notice}</p>}
+        <div className="inline">
+          <Link href="/technician">Back to Dashboard</Link>
+          <button onClick={logout}>Logout</button>
+        </div>
+      </header>
 
-      <section className="card">
-        <h2>Ticket Information</h2>
-        <p><strong>Subject:</strong> {ticket.subject}</p>
-        <p><strong>Category:</strong> {ticket.category}</p>
-        <p><strong>Employee:</strong> {ticket.profiles?.username || 'Employee'}</p>
-        <p><strong>Email:</strong> {ticket.profiles?.email || 'Not available'}</p>
-        <p><strong>Description:</strong></p>
-        <p style={{ whiteSpace: 'pre-wrap' }}>{ticket.description}</p>
-        <p><strong>Created:</strong> {formatDate(ticket.created_at)}</p>
+      <section className="admin-welcome">
+        <div>
+          <h1>Ticket Management</h1>
+          <p>Review and manage your assigned IT support request.</p>
+        </div>
+
+        {ticket && <h2>Ticket #{ticket.ticket_number}</h2>}
       </section>
 
-      <section className="card">
-        <h2>Update Ticket</h2>
+      {notice && (
+        <p className="notice-bar" role="status">{notice}</p>
+      )}
 
-        <label>Status</label>
-        <select value={status} onChange={e => setStatus(e.target.value)}>
-          <option>Open</option>
-          <option>In Progress</option>
-          <option>Waiting for User</option>
-          <option>Resolved</option>
-          <option>Closed</option>
-        </select>
+      {ticket && (
+        <div className="premium-admin-section">
 
-        <label>Priority</label>
-        <select value={priority} onChange={e => setPriority(e.target.value)}>
-          <option>Low</option>
-          <option>Medium</option>
-          <option>High</option>
-          <option>Urgent</option>
-        </select>
+          <section className="panel">
+            <h2>Employee Information</h2>
 
-        <button onClick={saveChanges} disabled={saving}>
-          {saving ? 'Saving...' : 'Save Changes'}
-        </button>
-      </section>
+            <p>
+              <strong>Name:</strong>{' '}
+              {ticket.profiles?.username || 'Employee'}
+            </p>
 
-      <section className="card">
-        <h2>Response History</h2>
+            <p>
+              <strong>Email:</strong>{' '}
+              {ticket.profiles?.email || '—'}
+            </p>
 
-        {responses.length === 0 ? (
-          <p>No responses yet.</p>
-        ) : (
-          responses.map(response => (
-            <div
-              key={response.id}
-              style={{ padding: '12px 0', borderBottom: '1px solid #ddd' }}
-            >
-              <strong>
-                {response.author_id === ticket.created_by
-                  ? 'Employee'
-                  : 'IT Staff'}
-              </strong>
-              <p style={{ whiteSpace: 'pre-wrap' }}>{response.message}</p>
-              <p className="small">{formatDate(response.created_at)}</p>
-            </div>
-          ))
-        )}
+            <p>
+              <strong>Office Location:</strong>{' '}
+              {ticket.office_location || '—'}
+            </p>
+          </section>
 
-        <h3>Reply to Employee</h3>
+          <section className="panel">
+            <h2>Ticket Information</h2>
 
-        <textarea
-          value={message}
-          onChange={e => setMessage(e.target.value)}
-          placeholder="Write your response..."
-          rows={5}
-          maxLength={10000}
-        />
+            <p><strong>Subject:</strong> {ticket.subject}</p>
+            <p><strong>Category:</strong> {ticket.category}</p>
 
-        <button
-          onClick={sendResponse}
-          disabled={sending || !message.trim()}
-        >
-          {sending ? 'Sending...' : 'Send Response'}
-        </button>
-      </section>
+            <p><strong>Description:</strong></p>
 
-      <section className="card">
-        <h2>Ticket Timing</h2>
-        <p><strong>First Assigned:</strong> {formatDate(ticket.first_assigned_at)}</p>
-        <p><strong>First IT Response:</strong> {formatDate(ticket.first_response_at)}</p>
-        <p><strong>Resolved:</strong> {formatDate(ticket.resolved_at)}</p>
-        <p><strong>Closed:</strong> {formatDate(ticket.closed_at)}</p>
-      </section>
+            <p style={{ whiteSpace: 'pre-wrap' }}>
+              {ticket.description}
+            </p>
 
-      <section className="card">
-        <h2>Activity Timeline</h2>
+            <p>
+              <strong>Created:</strong>{' '}
+              {new Date(ticket.created_at).toLocaleString()}
+            </p>
+          </section>
 
-        {activity.length === 0 ? (
-          <p>No activity recorded yet.</p>
-        ) : (
-          activity.map(item => (
-            <div key={item.id} style={{ padding: '10px 0' }}>
-              <strong>{activityLabel(item)}</strong>
-              <p className="small">{formatDate(item.created_at)}</p>
-            </div>
-          ))
-        )}
-      </section>
+          <section className="panel">
+            <h2>Manage Ticket</h2>
+
+            <form className="stack" onSubmit={saveTicket}>
+              <label htmlFor="ticket-status">Status</label>
+
+              <select
+                id="ticket-status"
+                value={status}
+                onChange={e => setStatus(e.target.value)}
+              >
+                {[
+                  'Open',
+                  'In Progress',
+                  'Waiting for User',
+                  'Resolved',
+                  'Closed'
+                ].map(s => (
+                  <option key={s} value={s}>{s}</option>
+                ))}
+              </select>
+
+              <label htmlFor="ticket-priority">Priority</label>
+
+              <select
+                id="ticket-priority"
+                value={priority}
+                onChange={e => setPriority(e.target.value)}
+              >
+                {['Low', 'Medium', 'High', 'Urgent'].map(p => (
+                  <option key={p} value={p}>{p}</option>
+                ))}
+              </select>
+
+              <label htmlFor="admin-note">
+                IT Notes / Response to Employee
+              </label>
+
+              <textarea
+                id="admin-note"
+                rows={6}
+                value={adminNote}
+                onChange={e => setAdminNote(e.target.value)}
+                placeholder="Enter IT response or notes..."
+              />
+
+              <div className="inline">
+                <button type="submit" disabled={saving}>
+                  {saving ? 'Saving...' : 'Save Changes'}
+                </button>
+              </div>
+            </form>
+          </section>
+
+        </div>
+      )}
     </main>
   );
 }
