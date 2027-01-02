@@ -450,3 +450,17 @@
   }
 }
 /* PROFCLINIC PREMIUM HEALTHCARE LOGIN */
+/* OFFICIAL PROFCLINIC LOGO */
+.official-logo {
+  display: block;
+  width: 230px;
+  height: auto;
+  max-height: 100px;
+  object-fit: contain;
+}
+
+.visual-brand {
+  display: flex;
+  align-items: center;
+  margin-bottom: 35px;
+}
