@@ -15,6 +15,7 @@ type Ticket = {
   priority: string;
   status: string;
   admin_note: string | null;
+  office_location: string | null;
   created_at: string;
   profiles: {
     username: string;
@@ -51,7 +52,7 @@ export default function TicketConsole() {
         .eq('id', user.id)
         .single();
 
-      if (profile?.role !== 'admin') {
+      if (profile?.role !== 'technician') {
         setNotice('Access denied.');
         return;
       }
@@ -60,10 +61,11 @@ export default function TicketConsole() {
         .from('tickets')
         .select('*,profiles!tickets_created_by_fkey(username,email)')
         .eq('id', id)
+        .eq('assigned_to', user.id)
         .single();
 
       if (error || !data) {
-        setNotice(error?.message || 'Ticket not found.');
+        setNotice(error?.message || 'Ticket not found or not assigned to you.');
         return;
       }
 
@@ -86,45 +88,42 @@ export default function TicketConsole() {
     setSaving(true);
     setNotice('');
 
-    const { error } = await supabase()
+    const db = supabase();
+
+    const { data: { user } } = await db.auth.getUser();
+
+    if (!user) {
+      router.replace('/login');
+      return;
+    }
+
+    const { data, error } = await db
       .from('tickets')
       .update({
         status,
         priority,
         admin_note: adminNote
       })
-      .eq('id', ticket.id);
+      .eq('id', ticket.id)
+      .eq('assigned_to', user.id)
+      .select('id')
+      .maybeSingle();
 
     if (error) {
       setNotice(error.message);
+    } else if (!data) {
+      setNotice('Ticket could not be updated. Please check that it is still assigned to you.');
     } else {
       setNotice('Ticket updated successfully.');
-      setTicket({ ...ticket, status, priority, admin_note: adminNote });
+      setTicket({
+        ...ticket,
+        status,
+        priority,
+        admin_note: adminNote
+      });
     }
 
     setSaving(false);
-  }
-
-  async function deleteTicket() {
-    if (!ticket) return;
-
-    const confirmed = window.confirm(
-      `Permanently delete ticket #${ticket.ticket_number}? This cannot be undone.`
-    );
-
-    if (!confirmed) return;
-
-    const { error } = await supabase()
-      .from('tickets')
-      .delete()
-      .eq('id', ticket.id);
-
-    if (error) {
-      setNotice(error.message);
-      return;
-    }
-
-    router.push('/admin');
   }
 
   async function logout() {
@@ -137,11 +136,11 @@ export default function TicketConsole() {
       <header className="topbar">
         <div>
           <h1>Ticket Management</h1>
-          <p className="small">IT Helpdesk Administrator Console</p>
+          <p className="small">ProfClinic IT Helpdesk Technician Console</p>
         </div>
 
         <div className="inline">
-          <Link href="/admin">Back to Admin</Link>
+          <Link href="/technician">Back to Technician Dashboard</Link>
           <button onClick={logout}>Logout</button>
         </div>
       </header>
@@ -161,8 +160,15 @@ export default function TicketConsole() {
           <hr />
 
           <h3>Employee information</h3>
-          <p><strong>Name:</strong> {ticket.profiles?.username || 'Employee'}</p>
-          <p><strong>Email:</strong> {ticket.profiles?.email || '—'}</p>
+          <p>
+            <strong>Name:</strong> {ticket.profiles?.username || 'Employee'}
+          </p>
+          <p>
+            <strong>Email:</strong> {ticket.profiles?.email || '—'}
+          </p>
+          <p>
+            <strong>Office location:</strong> {ticket.office_location || '—'}
+          </p>
 
           <hr />
 
@@ -171,7 +177,9 @@ export default function TicketConsole() {
           <p><strong>Category:</strong> {ticket.category}</p>
 
           <p><strong>Description:</strong></p>
-          <p style={{ whiteSpace: 'pre-wrap' }}>{ticket.description}</p>
+          <p style={{ whiteSpace: 'pre-wrap' }}>
+            {ticket.description}
+          </p>
 
           <hr />
 
@@ -185,7 +193,7 @@ export default function TicketConsole() {
               onChange={e => setStatus(e.target.value)}
             >
               {['Open', 'In Progress', 'Waiting for User', 'Resolved', 'Closed'].map(s => (
-                <option key={s}>{s}</option>
+                <option key={s} value={s}>{s}</option>
               ))}
             </select>
 
@@ -196,11 +204,14 @@ export default function TicketConsole() {
               onChange={e => setPriority(e.target.value)}
             >
               {['Low', 'Medium', 'High', 'Urgent'].map(p => (
-                <option key={p}>{p}</option>
+                <option key={p} value={p}>{p}</option>
               ))}
             </select>
 
-            <label htmlFor="admin-note">IT notes / Response to employee</label>
+            <label htmlFor="admin-note">
+              IT notes / Response to employee
+            </label>
+
             <textarea
               id="admin-note"
               rows={6}
@@ -213,14 +224,6 @@ export default function TicketConsole() {
               <button type="submit" disabled={saving}>
                 {saving ? 'Saving...' : 'Save changes'}
               </button>
-
-              <button
-                type="button"
-                className="danger-button"
-                onClick={deleteTicket}
-              >
-                Delete ticket
-              </button>
             </div>
           </form>
         </section>
@@ -228,4 +231,3 @@ export default function TicketConsole() {
     </main>
   );
 }
-
